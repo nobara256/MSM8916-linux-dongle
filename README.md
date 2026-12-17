@@ -12,7 +12,8 @@ The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux
 kernel/config/linux-<X.Y>.config             kernel config, picked by the source's version
 kernel/dts/<board>.dts                       device trees added to the kernel, all are built
 kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
-scripts/build.sh                             build steps: fetch, configure, dtb, compile, package
+kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
+scripts/build.sh                             build steps: fetch, patch, configure, dtb, compile, package
 ```
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
@@ -24,6 +25,11 @@ scripts/build.sh                             build steps: fetch, configure, dtb,
 1. Copy the closest config to `kernel/config/linux-<X.Y>.config`.
 2. In a checkout of that kernel, run `olddefconfig` on it (`ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-`) and review the changes.
 3. Run the workflow with the new `kernel_ref`. Pin `wip/` branches to a commit id, because they change.
+
+## Stable updates
+
+Set `stable_version` (for example `7.3.9`) to apply kernel.org's combined `patch-X.Y.Z` to an `X.Y.0` source.
+Add the patch's line from `https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc` to `kernel/stable/SHA256SUMS` first.
 
 ## Adding a device
 

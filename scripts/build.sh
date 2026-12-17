@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build steps for the MSM8916 kernel: fetch | configure | dtb | compile | package
+# Build steps for the MSM8916 kernel: fetch | patch | configure | dtb | compile | package
 set -euo pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 : "${KERNEL_REPO:=https://github.com/msm8916-mainline/linux.git}" "${KERNEL_REF:=v6.12.1-msm8916}"
@@ -7,6 +7,7 @@ TOP=$(cd "$(dirname "$0")/.." && pwd)
 die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $LOCALVER =~ ^-[a-z0-9][a-z0-9.-]*$ ]] || die "bad localversion: $LOCALVER"
 [[ $KERNEL_REF =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "bad kernel ref: $KERNEL_REF"
+[[ -z ${STABLE:=} || $STABLE =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] || die "bad stable version: $STABLE"
 [[ $PKGREV =~ ^[0-9]+$ ]] || die "bad package revision: $PKGREV"
 
 KBUILD=$OUT/build DIST=$OUT/dist STAGE=$OUT/stage
@@ -30,9 +31,24 @@ fetch() {
 	git -C "$SRC" checkout -q --detach FETCH_HEAD
 	git -C "$SRC" log -1 --format='Source: %H %s'
 }
+series() { sed -nE 's/^(VERSION|PATCHLEVEL) = ([0-9]+)$/\2/p' "$SRC/Makefile" | paste -sd.; }
+# Optional: bring an X.Y.0 source up to kernel.org stable release $STABLE
+patch() {
+	local P=patch-$STABLE.xz
+	[ -n "$STABLE" ] || { echo "No stable patch requested"; return; }
+	[ "${STABLE%.*}" = "$(series)" ] || die "stable $STABLE does not match source series $(series)"
+	grep -qx 'SUBLEVEL = 0' "$SRC/Makefile" || die "source is not an X.Y.0 tree, cannot apply patch-$STABLE"
+	mkdir -p "$OUT"
+	grep " $P\$" "$TOP/kernel/stable/SHA256SUMS" > "$OUT/$P.sha256" || die "no checksum for $P in kernel/stable/SHA256SUMS"
+	curl -fsSL --retry 3 -o "$OUT/$P" "https://cdn.kernel.org/pub/linux/kernel/v${STABLE%%.*}.x/$P"
+	(cd "$OUT" && sha256sum -c "$P.sha256")
+	xz -dc "$OUT/$P" | git -C "$SRC" apply --whitespace=nowarn - || die "$P does not apply cleanly"
+	grep -qx "SUBLEVEL = ${STABLE##*.}" "$SRC/Makefile" || die "patch did not set the expected version"
+	echo "Source is now $STABLE"
+}
 configure() {
 	local SERIES BASE
-	SERIES=$(sed -nE 's/^(VERSION|PATCHLEVEL) = ([0-9]+)$/\2/p' "$SRC/Makefile" | paste -sd.)
+	SERIES=$(series)
 	BASE=$TOP/kernel/config/linux-$SERIES.config
 	[ -s "$BASE" ] || die "no kernel/config/linux-$SERIES.config for this source; add one first"
 	echo "Using kernel/config/linux-$SERIES.config"
@@ -53,7 +69,7 @@ dtb() {
 		SUM=$(sha256sum < "$KBUILD/$QCOM/$b.dtb" | cut -d' ' -f1)
 		echo "DTB $b: $SUM"
 		# checksum of a DTB already proven to boot for this kernel ref
-		KNOWN=$TOP/kernel/dts/known-good/$b.${KERNEL_REF//\//_}.sha256
+		KNOWN=$TOP/kernel/dts/known-good/$b.${KERNEL_REF//\//_}${STABLE:+.$STABLE}.sha256
 		[ -f "$KNOWN" ] || continue
 		if [ "$SUM" = "$(cat "$KNOWN")" ]; then echo "DTB $b is identical to the known-good one"
 		else echo "::warning::DTB $b differs from the known-good one for $KERNEL_REF"; fi
@@ -88,7 +104,7 @@ package() {
 	tar -C "$R" --sort=name --owner=0 --group=0 --numeric-owner -cf - boot usr | gzip -1n > "$DIST/$NAME.tar.gz"
 	cp "$KBUILD/.config" "$DIST/config-$KVER"
 	[ ! -f "$KBUILD/System.map" ] || cp "$KBUILD/System.map" "$DIST/System.map-$KVER"
-	printf 'Source: %s\nRef:    %s (%s)\n' "$KERNEL_REPO" "$KERNEL_REF" "$(git -C "$SRC" rev-parse HEAD)" > "$DIST/SOURCE"
+	printf 'Source: %s\nRef:    %s (%s)\nStable: %s\n' "$KERNEL_REPO" "$KERNEL_REF" "$(git -C "$SRC" rev-parse HEAD)" "${STABLE:-none}" > "$DIST/SOURCE"
 	(cd "$DIST" && rm -f SHA256SUMS && sha256sum -- * > SHA256SUMS && ls -l && cat SHA256SUMS)
 }
-case ${1:-} in fetch|configure|dtb|compile|package) "$1" ;; *) die "usage: $0 fetch|configure|dtb|compile|package" ;; esac
+case ${1:-} in fetch|patch|configure|dtb|compile|package) "$1" ;; *) die "usage: $0 fetch|patch|configure|dtb|compile|package" ;; esac
