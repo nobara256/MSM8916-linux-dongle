@@ -3,7 +3,9 @@
 Builds a custom kernel for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
 
 - Source: [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux), tag `v6.12.1-msm8916` by default (the source postmarketOS uses)
-- Config: `kernel/config-msm8916`, taken from the working postmarketOS 6.12.1 kernel
+- Config: `kernel/config-<version>`, picked from the source's version
+  - `config-6.12`: taken from the working postmarketOS 6.12.1 kernel
+  - `config-7.3`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
 - Device tree: `kernel/msm8916-hmuf02-v5.dts` (modem and video decoder disabled)
 
 ## Build

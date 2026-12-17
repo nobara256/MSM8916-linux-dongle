@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_ref:
-        description: Tag or branch of msm8916-mainline/linux
+        description: Tag, branch or commit of msm8916-mainline/linux (needs a matching kernel/config-X.Y)
         default: v6.12.1-msm8916
         required: true
       localversion:

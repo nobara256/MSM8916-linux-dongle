@@ -21,16 +21,24 @@ BUILTIN="EXT4_FS MMC_BLOCK MMC_SDHCI_MSM REGULATOR_QCOM_SMD_RPM QCOM_CLK_SMD_RPM
 ENABLED="WCN36XX QCOM_WCNSS_PIL QCOM_WCNSS_CTRL BT_QCOMSMD USB_CONFIGFS USB_CONFIGFS_ACM USB_CONFIGFS_NCM USB_CHIPIDEA_UDC USB_CHIPIDEA_MSM PHY_QCOM_USB_HS"
 
 fetch() {
-	git clone -q --depth 1 --branch "$KERNEL_REF" "$KERNEL_REPO" "$SRC"
+	# works for tags, branches and commit ids
+	git init -q "$SRC"
+	git -C "$SRC" fetch -q --depth 1 "$KERNEL_REPO" "$KERNEL_REF"
+	git -C "$SRC" checkout -q --detach FETCH_HEAD
 	git -C "$SRC" log -1 --format='Source: %H %s'
 }
 configure() {
+	local SERIES BASE
+	SERIES=$(sed -nE 's/^(VERSION|PATCHLEVEL) = ([0-9]+)$/\2/p' "$SRC/Makefile" | paste -sd.)
+	BASE=$TOP/kernel/config-$SERIES
+	[ -s "$BASE" ] || die "no kernel/config-$SERIES for this source; add one first"
+	echo "Using kernel/config-$SERIES"
 	mkdir -p "$KBUILD" "$DIST"
-	cp "$TOP/kernel/config-msm8916" "$KBUILD/.config"
+	cp "$BASE" "$KBUILD/.config"
 	"$SRC/scripts/config" --file "$KBUILD/.config" --set-str LOCALVERSION "$LOCALVER" --disable LOCALVERSION_AUTO
 	mk olddefconfig
 	echo "== changes from the known-good config"
-	"$SRC/scripts/diffconfig" "$TOP/kernel/config-msm8916" "$KBUILD/.config" | tee "$DIST/config.diff"
+	"$SRC/scripts/diffconfig" "$BASE" "$KBUILD/.config" | tee "$DIST/config.diff"
 	for o in $BUILTIN; do grep -qx "CONFIG_$o=y" "$KBUILD/.config" || die "CONFIG_$o must be built in"; done
 	for o in $ENABLED; do grep -qxE "CONFIG_$o=[ym]" "$KBUILD/.config" || die "CONFIG_$o must be enabled"; done
 }
