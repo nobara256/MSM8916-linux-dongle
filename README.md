@@ -2,11 +2,32 @@
 
 Builds a custom kernel for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
 
-- Source: [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux), tag `v6.12.1-msm8916` by default (the source postmarketOS uses)
-- Config: `kernel/config-<version>`, picked from the source's version
-  - `config-6.12`: taken from the working postmarketOS 6.12.1 kernel
-  - `config-7.3`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
-- Device tree: `kernel/msm8916-hmuf02-v5.dts` (modem and video decoder disabled)
+The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux), by default tag
+`v6.12.1-msm8916`, which is the source postmarketOS uses.
+
+## Layout
+
+```
+.github/workflows/MSM8916-linux.yml          manual kernel build
+kernel/config/linux-<X.Y>.config             kernel config, picked by the source's version
+kernel/dts/<board>.dts                       device trees added to the kernel, all are built
+kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
+scripts/build.sh                             build steps: fetch, configure, dtb, compile, package
+```
+
+- `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
+- `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
+- `msm8916-hmuf02-v5.dts`: HMUF02 stick, with the modem and video decoder disabled
+
+## Adding a kernel version
+
+1. Copy the closest config to `kernel/config/linux-<X.Y>.config`.
+2. In a checkout of that kernel, run `olddefconfig` on it (`ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-`) and review the changes.
+3. Run the workflow with the new `kernel_ref`. Pin `wip/` branches to a commit id, because they change.
+
+## Adding a device
+
+Put its source in `kernel/dts/<board>.dts`. Boards already in the kernel tree only need a file here if they are customized.
 
 ## Build
 
@@ -16,7 +37,7 @@ The artifact holds `linux-<version>-<run>.tar.gz`, the final config, its differe
 ## Contents of the tarball
 
 - `boot/vmlinuz-<version>`
-- `boot/dtbs/qcom/msm8916-hmuf02-v5-<version>.dtb`
+- `boot/dtbs/qcom/<board>-<version>.dtb`, one for each board in `kernel/dts`
 - `usr/lib/modules/<version>/`, including the `depmod` index
 
 ## Install

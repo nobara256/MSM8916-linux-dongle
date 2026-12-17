@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build steps for the HMUF02 kernel: fetch | configure | dtb | compile | package
+# Build steps for the MSM8916 kernel: fetch | configure | dtb | compile | package
 set -euo pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 : "${KERNEL_REPO:=https://github.com/msm8916-mainline/linux.git}" "${KERNEL_REF:=v6.12.1-msm8916}"
@@ -9,8 +9,11 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $KERNEL_REF =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "bad kernel ref: $KERNEL_REF"
 [[ $PKGREV =~ ^[0-9]+$ ]] || die "bad package revision: $PKGREV"
 
-KBUILD=$OUT/build DIST=$OUT/dist STAGE=$OUT/stage BOARD=msm8916-hmuf02-v5
+KBUILD=$OUT/build DIST=$OUT/dist STAGE=$OUT/stage
 QCOM=arch/arm64/boot/dts/qcom
+# Every kernel/dts/*.dts is built and shipped
+BOARDS=()
+for f in "$TOP"/kernel/dts/*.dts; do [ -e "$f" ] || die "no device trees in kernel/dts"; BOARDS+=("$(basename "$f" .dts)"); done
 export KBUILD_BUILD_USER=build KBUILD_BUILD_HOST=msm8916-linux-dongle
 # LOCALVERSION= (empty) stops kbuild appending "+" to the version
 mk() { make -C "$SRC" O="$KBUILD" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" LOCALVERSION= -j"$(nproc)" "$@"; }
@@ -30,9 +33,9 @@ fetch() {
 configure() {
 	local SERIES BASE
 	SERIES=$(sed -nE 's/^(VERSION|PATCHLEVEL) = ([0-9]+)$/\2/p' "$SRC/Makefile" | paste -sd.)
-	BASE=$TOP/kernel/config-$SERIES
-	[ -s "$BASE" ] || die "no kernel/config-$SERIES for this source; add one first"
-	echo "Using kernel/config-$SERIES"
+	BASE=$TOP/kernel/config/linux-$SERIES.config
+	[ -s "$BASE" ] || die "no kernel/config/linux-$SERIES.config for this source; add one first"
+	echo "Using kernel/config/linux-$SERIES.config"
 	mkdir -p "$KBUILD" "$DIST"
 	cp "$BASE" "$KBUILD/.config"
 	"$SRC/scripts/config" --file "$KBUILD/.config" --set-str LOCALVERSION "$LOCALVER" --disable LOCALVERSION_AUTO
@@ -43,13 +46,18 @@ configure() {
 	for o in $ENABLED; do grep -qxE "CONFIG_$o=[ym]" "$KBUILD/.config" || die "CONFIG_$o must be enabled"; done
 }
 dtb() {
-	cp "$TOP/kernel/$BOARD.dts" "$SRC/$QCOM/"
-	mk "qcom/$BOARD.dtb"
-	if [ "$KERNEL_REF" = v6.12.1-msm8916 ]; then
-		# same DTB that is known to boot on the stick
-		(cd "$TOP/kernel" && sha256sum "$KBUILD/$QCOM/$BOARD.dtb" | cut -d' ' -f1 | cmp - "$BOARD-6.12.1.sha256") \
-			&& echo "DTB is identical to the known-good one" || echo "::warning::DTB differs from the known-good 6.12.1 build"
-	fi
+	local b KNOWN SUM
+	cp "$TOP"/kernel/dts/*.dts "$SRC/$QCOM/"
+	local T=("${BOARDS[@]/#/qcom/}"); mk "${T[@]/%/.dtb}"
+	for b in "${BOARDS[@]}"; do
+		SUM=$(sha256sum < "$KBUILD/$QCOM/$b.dtb" | cut -d' ' -f1)
+		echo "DTB $b: $SUM"
+		# checksum of a DTB already proven to boot for this kernel ref
+		KNOWN=$TOP/kernel/dts/known-good/$b.${KERNEL_REF//\//_}.sha256
+		[ -f "$KNOWN" ] || continue
+		if [ "$SUM" = "$(cat "$KNOWN")" ]; then echo "DTB $b is identical to the known-good one"
+		else echo "::warning::DTB $b differs from the known-good one for $KERNEL_REF"; fi
+	done
 }
 compile() {
 	mk Image.gz modules
@@ -57,13 +65,13 @@ compile() {
 	mk INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 modules_install
 }
 package() {
-	local KVER R E NAME
+	local KVER R E NAME b
 	KVER=$(cat "$KBUILD/include/config/kernel.release")
 	[[ $KVER == *"$LOCALVER" ]] || die "unexpected kernel release $KVER"
 	R=$OUT/root NAME=linux-$KVER-$PKGREV
 	rm -rf "$R"; mkdir -p "$R/usr/lib/modules" "$DIST"
 	install -Dm644 "$KBUILD/arch/arm64/boot/Image.gz" "$R/boot/vmlinuz-$KVER"
-	install -Dm644 "$KBUILD/$QCOM/$BOARD.dtb" "$R/boot/dtbs/qcom/$BOARD-$KVER.dtb"
+	for b in "${BOARDS[@]}"; do install -Dm644 "$KBUILD/$QCOM/$b.dtb" "$R/boot/dtbs/qcom/$b-$KVER.dtb"; done
 	gzip -t "$R/boot/vmlinuz-$KVER"
 	[ "$(stat -c %s "$R/boot/vmlinuz-$KVER")" -lt $((16 << 20)) ] || die "kernel too large for the 64 MB boot partition"
 
