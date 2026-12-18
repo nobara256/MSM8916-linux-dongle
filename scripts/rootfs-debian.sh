@@ -83,6 +83,10 @@ build() {
 	# units as the packages set them up, plus ours
 	in_root systemctl enable $UNITS
 	in_root systemctl disable apt-daily.timer apt-daily-upgrade.timer
+	# grow / to its partition at boot: images are flashed at their used size. A no-op once it fits.
+	# The unit has no [Install] section, so it is linked by hand.
+	mkdir -p "$R/etc/systemd/system/local-fs.target.wants"
+	ln -sf /usr/lib/systemd/system/systemd-growfs-root.service "$R/etc/systemd/system/local-fs.target.wants/"
 	freeze_presets
 	rm -f "$R"/etc/ssh/ssh_host_*		# per stick, made by sshd-keygen on first boot
 
@@ -120,6 +124,8 @@ verify() {
 		in_root test -e "/$f" || { echo "missing: /$f"; bad=1; }	# in the chroot: links are absolute
 	done
 	for u in $UNITS; do in_root systemctl -q is-enabled "$u" || { echo "not enabled: $u"; bad=1; }; done
+	[ -L "$R/etc/systemd/system/local-fs.target.wants/systemd-growfs-root.service" ] && in_root test -x /usr/lib/systemd/systemd-growfs ||
+		{ echo "growfs not set up"; bad=1; }
 	for u in $NOT_ENABLED; do ! in_root systemctl -q is-enabled "$u" 2>/dev/null || { echo "enabled: $u"; bad=1; }; done
 	# what the first boot does: with the frozen preset it must not change anything
 	f=$(in_root systemctl preset-all 2>&1 | grep -E "^(Created symlink|Removed)" | head) || true
