@@ -43,7 +43,9 @@ build() {
 	chmod 600 "$R/etc/NetworkManager/system-connections/"*.nmconnection
 
 	echo "$HOSTNAME_" > "$R/etc/hostname"
-	printf '# /boot and / are added by the install step, they differ per stick\n' > "$R/etc/fstab"
+	# no /boot: a trial system must never mount the host's boot partition (an unclean
+	# shutdown with it mounted once left Debian stuck in emergency mode)
+	printf '# / comes from the install step. /boot is deliberately not mounted.\n' > "$R/etc/fstab"
 	: > "$R/etc/machine-id"		# generated on first boot
 	ln -sf ../usr/share/zoneinfo/UTC "$R/etc/localtime"
 	echo 'LANG=C.UTF-8' > "$R/etc/locale.conf"
