@@ -35,6 +35,7 @@ umount_api() { local m; for m in dev sys proc; do ! mountpoint -q "$R/$m" || umo
 
 build() {
 	[ ! -e "$R" ] || die "$R exists"
+	mkdir -p "$OUT"
 	local pkgs
 	pkgs=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$TOP/rootfs/debian/packages.txt" | paste -sd, -)
 	# no recommends, no man pages, docs or translations, also for packages installed later
