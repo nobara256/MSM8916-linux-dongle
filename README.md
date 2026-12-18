@@ -1,6 +1,6 @@
 # MSM8916-linux-dongle
 
-Builds a custom kernel for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
+Builds a custom kernel and a minimal Debian root filesystem for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
 
 The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux), by default tag
 `v6.12.1-msm8916`, which is the source postmarketOS uses.
@@ -14,7 +14,10 @@ kernel/dts/<board>.dts                       device trees added to the kernel, a
 kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
 scripts/build.sh                             build steps: fetch, patch, configure, dtb, compile, package
-rootfs/common/                               device files for a root filesystem (firmware loader, USB gadget, ...)
+.github/workflows/MSM8916-rootfs.yml         manual rootfs build
+rootfs/common/                               device files every distro gets (firmware loader, USB gadget, ...)
+rootfs/<distro>/packages.txt                 packages for that distro
+scripts/rootfs-<distro>.sh                   rootfs build steps: build, verify, package
 ```
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
@@ -53,13 +56,30 @@ Manual: copy the three items to the same paths on the stick, run `sudo depmod <v
 then point the `linux` and `fdt` lines of `/boot/extlinux/extlinux.conf` at the new files. Keep the old kernel as a fallback.
 Use a different `localversion` for each build you want installed at the same time.
 
-## Root filesystem files
+## Root filesystem
 
-`rootfs/common/` holds the stick's device files, laid out as they go into a root filesystem. There is no rootfs
-build yet (a Fedora one was tried and dropped).
+Actions > **MSM8916-rootfs** > Run workflow (`debian`, release `trixie`), or `gh workflow run MSM8916-rootfs`.
+It runs `mmdebstrap` in a Debian container on a native arm64 runner, so no QEMU is needed. The artifact holds
+`rootfs-debian-<release>-msm8916-<run>.tar.gz` (owners, modes and file capabilities kept: unpack with
+`tar --numeric-owner --xattrs --xattrs-include='*' --acls`), the package list, enabled units, sizes and checksums.
+
+Debian minbase plus `rootfs/debian/packages.txt`, without recommends, man pages, docs or translations (also for
+packages installed later): systemd, NetworkManager with Wi-Fi, OpenSSH, timesyncd, BlueZ, PipeWire with WirePlumber
+and the PulseAudio service, btop, htop, tmux and a few tools.
+
+- Host `dongle`, user `debian` (uid 1000): SSH key only, passwordless sudo, lingering on so its audio stack runs at boot.
+- Root has no password, but autologs in on the UART console and on the USB serial port (`ttyGS0` on the stick,
+  `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. Anyone with physical
+  access gets a root shell.
+- `/boot` is mounted by `PARTLABEL=boot` with `nofail`. Time zone UTC, locale `C.UTF-8`.
+- apt's daily timers are masked: run `sudo apt update` before installing packages.
+
+The image has no kernel modules, Wi-Fi password, SSH key, firmware blobs or SSH host keys. Those are per stick and are
+added when installing: modules from the kernel tarball, the rest from the stick's current system. Host keys are made
+on first boot.
+
+`rootfs/common/` holds the stick's device files:
 
 - `msm-firmware-loader`: links the Wi-Fi and Bluetooth blobs from the stick's own partitions, once per boot
 - `usb-gadget`: configfs gadget with NCM network on `usb0` and ACM serial on `ttyGS0`
-- root autologin on the UART console and on the USB serial port (`ttyGS0` on the stick, `/dev/ttyACM0` on the
-  computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. Anyone with physical access gets a root shell.
 - systemd hardware watchdog (30 s), journald size and 15 s sync, NetworkManager Wi-Fi power save off, USB link-local SSH
