@@ -20,6 +20,7 @@ e2fsprogs
 tar
 gzip
 findutils
+ncurses
 less
 vim-minimal
 chrony
