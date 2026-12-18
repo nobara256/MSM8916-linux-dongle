@@ -120,7 +120,7 @@ verify() {
 	for u in $UNITS; do in_root systemctl -q is-enabled "$u" || { echo "not enabled: $u"; bad=1; }; done
 	for u in $NOT_ENABLED; do ! in_root systemctl -q is-enabled "$u" 2>/dev/null || { echo "enabled: $u"; bad=1; }; done
 	# what the first boot does: with the frozen preset it must not change anything
-	f=$(in_root systemctl preset-all 2>&1 | head) || true
+	f=$(in_root systemctl preset-all 2>&1 | grep -E "^(Created symlink|Removed)" | head) || true
 	[ -z "$f" ] || { echo "first boot would change units: $f"; bad=1; }
 	for f in lm-sensors modemmanager rmtfs; do ! in_root dpkg -s "$f" >/dev/null 2>&1 || { echo "installed: $f"; bad=1; }; done
 	f=$(find "$R/etc" "$R/usr" -xdev \( -type f -o -type d \) -perm /022 ! -path "$R/usr/share/*" -printf '%M %P\n' | head)
