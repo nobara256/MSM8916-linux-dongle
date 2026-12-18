@@ -69,5 +69,7 @@ are added when installing: modules from the kernel tarball, the rest from the st
 Included: systemd, NetworkManager with Wi-Fi, OpenSSH, chrony, BlueZ, PipeWire with WirePlumber and the PulseAudio
 service, the firmware loader for the Wi-Fi blobs on the stick's partitions, and a configfs USB gadget
 (NCM network on `usb0`, ACM serial on `ttyGS0`). User `user` (uid 1000) has passwordless sudo, logs in with an SSH key
-only, and has lingering on so its audio stack runs at boot. Root is locked, but autologs in on the UART console.
+only, and has lingering on so its audio stack runs at boot. Root is locked, but autologs in on the UART console
+and on the USB serial port (`ttyGS0` on the stick, `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works
+without Wi-Fi or SSH. Anyone with physical access to the stick gets a root shell this way.
 The kernel has no SELinux, so Fedora runs without it.
