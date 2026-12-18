@@ -72,7 +72,7 @@ and the PulseAudio service, btop, htop, tmux and a few tools.
   `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. Anyone with physical
   access gets a root shell.
 - `/boot` is mounted by `PARTLABEL=boot` with `nofail`. Time zone UTC, locale `C.UTF-8`.
-- apt's daily timers are masked: run `sudo apt update` before installing packages.
+- apt's daily timers are off: run `sudo apt update` before installing packages.
 
 The image has no kernel modules, Wi-Fi password, SSH key, firmware blobs or SSH host keys. Those are per stick and are
 added when installing: modules from the kernel tarball, the rest from the stick's current system. Host keys are made

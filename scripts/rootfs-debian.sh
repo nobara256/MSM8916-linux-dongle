@@ -17,10 +17,9 @@ NAME=rootfs-debian-$RELEASE-msm8916-$PKGREV
 # what systemd starts on the stick
 UNITS="NetworkManager ssh sshd-keygen bluetooth systemd-timesyncd msm-firmware-loader usb-gadget
 	serial-getty@ttyGS0.service"
-# apt fetches its package lists only when asked (apt update): too heavy to do daily on 457 MB of RAM
-MASKED="apt-daily.timer apt-daily-upgrade.timer"
-# must stay off: networkd would compete with NetworkManager, ssh.socket conflicts with ssh.service
-NOT_ENABLED="systemd-networkd.service systemd-networkd-wait-online.service ssh.socket"
+# off: apt fetches its package lists only when asked (apt update), too heavy to do daily on 457 MB of RAM;
+# networkd would compete with NetworkManager, ssh.socket conflicts with ssh.service
+NOT_ENABLED="apt-daily.timer apt-daily-upgrade.timer systemd-networkd.service systemd-networkd-wait-online.service ssh.socket"
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || die "run this on aarch64 (package scripts run natively)"
 [[ $RELEASE =~ ^[a-z]+$ && $PKGREV =~ ^[0-9]+$ ]] || die "bad RELEASE or PKGREV"
@@ -82,7 +81,7 @@ build() {
 	# units as the packages set them up, plus ours
 	in_root systemctl set-default multi-user.target
 	in_root systemctl enable $UNITS
-	in_root systemctl mask $MASKED
+	in_root systemctl disable apt-daily.timer apt-daily-upgrade.timer
 	freeze_presets
 	rm -f "$R"/etc/ssh/ssh_host_*		# per stick, made by sshd-keygen on first boot
 
@@ -123,7 +122,6 @@ verify() {
 	# what the first boot does: with the frozen preset it must not change anything
 	f=$(in_root systemctl preset-all 2>&1 | head) || true
 	[ -z "$f" ] || { echo "first boot would change units: $f"; bad=1; }
-	for u in $MASKED; do [ "$(in_root systemctl is-enabled "$u" 2>/dev/null)" = masked ] || { echo "not masked: $u"; bad=1; }; done
 	for f in lm-sensors modemmanager rmtfs; do ! in_root dpkg -s "$f" >/dev/null 2>&1 || { echo "installed: $f"; bad=1; }; done
 	f=$(find "$R/etc" "$R/usr" -xdev \( -type f -o -type d \) -perm /022 ! -path "$R/usr/share/*" -printf '%M %P\n' | head)
 	[ -z "$f" ] || { echo "group/world-writable: $f"; bad=1; }
