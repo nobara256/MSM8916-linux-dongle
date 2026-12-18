@@ -63,7 +63,9 @@ build() {
 	printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n::1\t\tlocalhost ip6-localhost ip6-loopback\n' "$HOST" > "$R/etc/hosts"
 	: > "$R/etc/resolv.conf"	# NetworkManager writes it
 	printf 'PARTLABEL=boot\t/boot\text2\tdefaults,nofail\t0 2\n' > "$R/etc/fstab"	# nofail: a bad /boot must not stop the network
-	: > "$R/etc/machine-id"		# generated on first boot
+	# "uninitialized", not empty: only that makes the first boot a first boot (ConditionFirstBoot),
+	# which sshd-keygen needs to make the host keys. An empty file boots without host keys.
+	echo uninitialized > "$R/etc/machine-id"
 	rm -f "$R/var/lib/dbus/machine-id"
 	echo 'LANG=C.UTF-8' > "$R/etc/default/locale"
 
@@ -130,7 +132,7 @@ verify() {
 	in_root id "$USERNAME" | grep -q 'uid=1000' && [ -f "$R/var/lib/systemd/linger/$USERNAME" ] || { echo "user"; bad=1; }
 	[ "$(cat "$R/etc/hostname")" = "$HOST" ] || { echo "hostname"; bad=1; }
 	[ -z "$(ls "$R"/etc/ssh/ssh_host_* 2>/dev/null)" ] || { echo "host keys in image"; bad=1; }
-	[ ! -s "$R/etc/machine-id" ] || { echo "machine-id set"; bad=1; }
+	[ "$(cat "$R/etc/machine-id")" = uninitialized ] || { echo "machine-id is not 'uninitialized'"; bad=1; }
 	[ ! -s "$R/etc/resolv.conf" ] || { echo "build host resolv.conf in image"; bad=1; }
 	f=$(grep -rlE 'BEGIN ([A-Z]+ )?PRIVATE KEY' "$R/etc" "$R/root" "$R/home" 2>/dev/null | head) || true	# none found: grep fails
 	[ -z "$f" ] || { echo "private keys: $f"; bad=1; }
