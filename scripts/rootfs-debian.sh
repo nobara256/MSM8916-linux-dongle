@@ -79,7 +79,6 @@ build() {
 	mkdir -p "$R/var/lib/systemd/linger"; touch "$R/var/lib/systemd/linger/$USERNAME"
 
 	# units as the packages set them up, plus ours
-	in_root systemctl set-default multi-user.target
 	in_root systemctl enable $UNITS
 	in_root systemctl disable apt-daily.timer apt-daily-upgrade.timer
 	freeze_presets
@@ -127,7 +126,6 @@ verify() {
 	[ -z "$f" ] || { echo "group/world-writable: $f"; bad=1; }
 	[ "$(stat -c %a "$R/etc/NetworkManager/system-connections/usb-ssh.nmconnection")" = 600 ] || { echo "nmconnection mode"; bad=1; }
 	[ -s "$R/usr/lib/udev/hwdb.bin" ] || { echo "no hwdb.bin"; bad=1; }
-	[ "$(in_root systemctl get-default)" = multi-user.target ] || { echo "default target"; bad=1; }
 	in_root id "$USERNAME" | grep -q 'uid=1000' && [ -f "$R/var/lib/systemd/linger/$USERNAME" ] || { echo "user"; bad=1; }
 	[ "$(cat "$R/etc/hostname")" = "$HOST" ] || { echo "hostname"; bad=1; }
 	[ -z "$(ls "$R"/etc/ssh/ssh_host_* 2>/dev/null)" ] || { echo "host keys in image"; bad=1; }
