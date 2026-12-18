@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 90
     container:
       image: registry.fedoraproject.org/fedora:${{ inputs.release }}
+      # to mount /proc, /sys and /dev inside the new rootfs for package scripts
+      options: --privileged
     env:
       RELEASE: ${{ inputs.release }}
       PKGREV: ${{ github.run_number }}
