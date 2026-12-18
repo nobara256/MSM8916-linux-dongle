@@ -113,7 +113,8 @@ verify() {
 	mount_api; trap umount_api EXIT
 	for f in usr/sbin/msm-firmware-loader.sh usr/sbin/usb-gadget usr/sbin/agetty usr/sbin/sshd usr/bin/clear \
 		usr/bin/pipewire usr/bin/wireplumber usr/bin/bluetoothctl usr/sbin/NetworkManager usr/bin/btop usr/bin/qrtr-ns \
-		usr/lib/firmware/regulatory.db usr/lib/aarch64-linux-gnu/spa-0.2/bluez5/libspa-bluez5.so; do
+		usr/lib/firmware/regulatory.db usr/lib/aarch64-linux-gnu/spa-0.2/bluez5/libspa-bluez5.so \
+		usr/lib/sysctl.d/50-default.conf; do
 		in_root test -e "/$f" || { echo "missing: /$f"; bad=1; }	# in the chroot: links are absolute
 	done
 	for u in $UNITS; do in_root systemctl -q is-enabled "$u" || { echo "not enabled: $u"; bad=1; }; done

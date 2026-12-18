@@ -8,6 +8,8 @@ udev
 dbus
 dbus-user-session
 kmod
+# lets users ping (ping_group_range): trixie's ping has no file capability
+linux-sysctl-defaults
 sudo
 tzdata
 ca-certificates
