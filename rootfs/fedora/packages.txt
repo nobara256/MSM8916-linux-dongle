@@ -22,7 +22,6 @@ gzip
 findutils
 less
 vim-minimal
-lm_sensors
 chrony
 # network
 NetworkManager

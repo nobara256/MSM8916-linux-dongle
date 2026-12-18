@@ -36,7 +36,9 @@ build() {
 
 	# device files shared by every distro, then fix owners and modes
 	# through tar, so directory links in the image (such as /usr/sbin -> bin on Fedora) are kept
-	tar -C "$TOP/rootfs/common" --owner=0 --group=0 -cf - . | tar -C "$R" --keep-directory-symlink -xf -
+	# and existing directories keep the modes their packages gave them; no group/world write from the checkout
+	tar -C "$TOP/rootfs/common" --owner=0 --group=0 --mode='go-w' -cf - . |
+		tar -C "$R" --keep-directory-symlink --no-overwrite-dir -xf -
 	rm -f "$R/usr/lib/firmware/msm-firmware-loader/.keep"
 	chmod 600 "$R/etc/NetworkManager/system-connections/"*.nmconnection
 
@@ -59,6 +61,7 @@ build() {
 	systemctl --root="$R" set-default multi-user.target
 	systemctl --root="$R" enable NetworkManager sshd bluetooth chronyd msm-firmware-loader usb-gadget \
 		serial-getty@ttyGS0.service
+	systemctl --root="$R" disable systemd-homed.service systemd-oomd.service	# not used, Debian has neither
 	systemctl --root="$R" mask dnf-makecache.timer dnf5-makecache.timer	# too heavy for 457 MB of RAM
 	rm -f "$R"/etc/ssh/ssh_host_*		# per-stick, made by sshd-keygen on first boot
 
@@ -78,6 +81,9 @@ verify() {
 		systemctl --root="$R" -q is-enabled "$u" || { echo "not enabled: $u"; bad=1; }
 	done
 	[ -L "$R/usr/sbin" ] || [ -d "$R/usr/sbin" ] || { echo "/usr/sbin"; bad=1; }
+	f=$(find "$R/etc" "$R/usr" -xdev \( -type f -o -type d \) -perm /022 ! -path "$R/usr/share/*" -printf '%M %P\n' | head)
+	[ -z "$f" ] || { echo "group/world-writable: $f"; bad=1; }
+	[ "$(stat -c %a "$R/etc/NetworkManager/system-connections/usb-ssh.nmconnection")" = 600 ] || { echo "nmconnection mode"; bad=1; }
 	[ -s "$R/etc/udev/hwdb.bin" ] || { echo "no hwdb.bin"; bad=1; }
 	[ "$(systemctl --root="$R" get-default)" = multi-user.target ] || { echo "default target"; bad=1; }
 	[ -f "$R/var/lib/systemd/linger/user" ] && in_root id user | grep -q 'uid=1000' || { echo "user"; bad=1; }
