@@ -131,7 +131,7 @@ verify() {
 	[ -z "$(ls "$R"/etc/ssh/ssh_host_* 2>/dev/null)" ] || { echo "host keys in image"; bad=1; }
 	[ ! -s "$R/etc/machine-id" ] || { echo "machine-id set"; bad=1; }
 	[ ! -s "$R/etc/resolv.conf" ] || { echo "build host resolv.conf in image"; bad=1; }
-	f=$(grep -rlE 'BEGIN ([A-Z]+ )?PRIVATE KEY' "$R/etc" "$R/root" "$R/home" 2>/dev/null | head)
+	f=$(grep -rlE 'BEGIN ([A-Z]+ )?PRIVATE KEY' "$R/etc" "$R/root" "$R/home" 2>/dev/null | head) || true	# none found: grep fails
 	[ -z "$f" ] || { echo "private keys: $f"; bad=1; }
 	sh -n "$R/usr/sbin/usb-gadget"; sh -n "$R/usr/sbin/msm-firmware-loader.sh"
 	in_root /bin/bash -c 'pipewire --version | sed -n 2p; wireplumber --version | sed -n 2p; NetworkManager --version; btop --version; uname -m' || bad=1
