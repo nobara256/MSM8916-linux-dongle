@@ -91,7 +91,7 @@ build() {
 	rm -rf "$R"/var/lib/apt/lists/* "$R"/tmp/* "$R"/var/tmp/* "$R"/var/log/apt/* "$R"/var/log/*.log
 }
 
-# On the first boot (empty machine-id) systemd applies presets, and Debian's policy is "enable *":
+# On the first boot (machine-id "uninitialized") systemd applies presets, and Debian's policy is "enable *":
 # that would turn on systemd-networkd, ssh.socket, the rsync daemon and TPM units. Write a preset
 # that lists what is enabled now and disables the rest, so the first boot changes nothing.
 freeze_presets() {
