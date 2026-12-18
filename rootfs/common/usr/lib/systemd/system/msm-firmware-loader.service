@@ -1,0 +1,12 @@
+[Unit]
+Description=MSM firmware loader
+DefaultDependencies=no
+Before=systemd-udevd.service sysinit.target
+RequiresMountsFor=/usr/sbin
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/msm-firmware-loader.sh
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,43 @@
+#!/bin/sh
+# USB gadget: CDC NCM network (usb0) + CDC ACM serial (ttyGS0), through configfs.
+# Same IDs and MAC addresses as the Debian image's /etc/gt/acm-ncm.scheme.
+#   usb-gadget start | stop
+set -eu
+G=/sys/kernel/config/usb_gadget/openx
+PRODUCT="4G Wifi Dongle ($(. /etc/os-release && echo "${NAME%% *} ${VERSION_ID:-}"))"
+
+start() {
+	modprobe libcomposite
+	mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+	[ ! -e $G ] || { echo "usb-gadget: $G already exists" >&2; exit 1; }
+	UDC=$(ls /sys/class/udc | head -n1)
+	[ -n "$UDC" ] || { echo "usb-gadget: no USB device controller" >&2; exit 1; }
+
+	mkdir $G; cd $G
+	echo 0x1d6b > idVendor; echo 0x0104 > idProduct; echo 0x0001 > bcdDevice; echo 0x0200 > bcdUSB
+	echo 0xef > bDeviceClass; echo 0x02 > bDeviceSubClass; echo 0x01 > bDeviceProtocol; echo 0x40 > bMaxPacketSize0
+	mkdir strings/0x409
+	echo Qualcomm > strings/0x409/manufacturer; echo "$PRODUCT" > strings/0x409/product; echo MSM8916 > strings/0x409/serialnumber
+
+	mkdir functions/ncm.usb0 functions/acm.usb0
+	echo 02:00:00:00:00:01 > functions/ncm.usb0/dev_addr	# stick side
+	echo 02:00:00:00:00:02 > functions/ncm.usb0/host_addr	# host side
+
+	mkdir configs/c.1 configs/c.1/strings/0x409
+	echo 0x80 > configs/c.1/bmAttributes; echo 500 > configs/c.1/MaxPower
+	echo ACM+NCM > configs/c.1/strings/0x409/configuration
+	ln -s functions/ncm.usb0 configs/c.1/
+	ln -s functions/acm.usb0 configs/c.1/
+	echo "$UDC" > UDC
+}
+
+stop() {
+	[ -d $G ] || exit 0
+	cd $G
+	[ -z "$(cat UDC)" ] || echo "" > UDC
+	rm -f configs/c.1/ncm.usb0 configs/c.1/acm.usb0
+	rmdir configs/c.1/strings/0x409 configs/c.1 functions/ncm.usb0 functions/acm.usb0 strings/0x409
+	cd /; rmdir $G
+}
+
+case ${1:-} in start|stop) "$1" ;; *) echo "usage: $0 start|stop" >&2; exit 2 ;; esac

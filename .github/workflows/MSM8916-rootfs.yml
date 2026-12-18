@@ -1,0 +1,46 @@
+name: MSM8916-rootfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: Distribution to build
+        type: choice
+        options: [fedora]
+        default: fedora
+      release:
+        description: Release, such as 45 for Fedora
+        default: "45"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # native arm64 runner, so package scripts run without QEMU
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    container:
+      image: registry.fedoraproject.org/fedora:${{ inputs.release }}
+    env:
+      RELEASE: ${{ inputs.release }}
+      PKGREV: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: dnf5 -y install --setopt=install_weak_deps=False pigz tar systemd sudo
+      - name: Build rootfs
+        run: scripts/rootfs-${{ inputs.distro }}.sh build
+      - name: Verify rootfs
+        run: scripts/rootfs-${{ inputs.distro }}.sh verify
+      - name: Package
+        run: scripts/rootfs-${{ inputs.distro }}.sh package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MSM8916-rootfs-${{ inputs.distro }}-${{ github.run_number }}
+          path: out/dist/
+          if-no-files-found: error
+          compression-level: 0

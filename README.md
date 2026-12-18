@@ -1,6 +1,6 @@
 # MSM8916-linux-dongle
 
-Builds a custom kernel for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
+Builds a custom kernel and root filesystems for the HMUF02 4G modem stick (MSM8916) with GitHub Actions.
 
 The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux), by default tag
 `v6.12.1-msm8916`, which is the source postmarketOS uses.
@@ -14,6 +14,10 @@ kernel/dts/<board>.dts                       device trees added to the kernel, a
 kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
 scripts/build.sh                             build steps: fetch, patch, configure, dtb, compile, package
+.github/workflows/MSM8916-rootfs.yml         manual rootfs build
+rootfs/common/                               device files every distro gets (firmware loader, USB gadget, ...)
+rootfs/<distro>/packages.txt                 packages for that distro
+scripts/rootfs-<distro>.sh                   rootfs build steps: build, verify, package
 ```
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
@@ -51,3 +55,19 @@ The artifact holds `linux-<version>-<run>.tar.gz`, the final config, its differe
 Manual: copy the three items to the same paths on the stick, run `sudo depmod <version>`,
 then point the `linux` and `fdt` lines of `/boot/extlinux/extlinux.conf` at the new files. Keep the old kernel as a fallback.
 Use a different `localversion` for each build you want installed at the same time.
+
+## Root filesystem
+
+Actions > **MSM8916-rootfs** > Run workflow (only `fedora` so far). It runs on a native arm64 runner in a
+Fedora container, so no QEMU is needed. The artifact holds `rootfs-fedora-<release>-msm8916-<run>.tar.gz`
+(owners, modes and file capabilities kept: unpack with `tar --numeric-owner --xattrs --xattrs-include='*' --acls`),
+the package list, sizes and checksums.
+
+The image has no kernel modules, Wi-Fi password, SSH key, firmware blobs, host keys or fstab. Those are per stick and
+are added when installing: modules from the kernel tarball, the rest from the stick's current system.
+
+Included: systemd, NetworkManager with Wi-Fi, OpenSSH, chrony, BlueZ, PipeWire with WirePlumber and the PulseAudio
+service, the firmware loader for the Wi-Fi blobs on the stick's partitions, and a configfs USB gadget
+(NCM network on `usb0`, ACM serial on `ttyGS0`). User `user` (uid 1000) has passwordless sudo, logs in with an SSH key
+only, and has lingering on so its audio stack runs at boot. Root is locked, but autologs in on the UART console.
+The kernel has no SELinux, so Fedora runs without it.
