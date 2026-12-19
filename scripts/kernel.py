@@ -33,13 +33,12 @@ STAGE = OUT / "stage"   # modules as "make modules_install" puts them
 DIST = OUT / "dist"     # the results, uploaded by the workflow
 QCOM = "arch/arm64/boot/dts/qcom"  # Qualcomm device trees, in both SRC and KBUILD
 
-# The device trees to build and ship. Each has a source in kernel/dts/, which is one of:
-#   <board>.dtso   an overlay: only the differences from a board the kernel already has. Name that
-#                  board here. The build merges the two, so the result is an ordinary <board>.dtb.
-#   <board>.dts    a complete device tree, for a board unlike any in the kernel. Use None here.
-BOARDS = {
-    "msm8916-hmuf02-v5": "msm8916-yiming-uz801v3",
-}
+# Device trees, all in kernel/dts/:
+#   <board>.dts             describes a board. Every one is built and shipped
+#   <board>-<change>.dtso   an overlay: a small change to that board. The build merges all of a
+#                           board's overlays into its device tree, in alphabetical order
+DTS = TOP / "kernel/dts"
+BOARDS = sorted(path.stem for path in DTS.glob("*.dts"))
 
 # There is no initramfs, so everything needed to mount the root filesystem from the eMMC must be
 # built into the kernel (=y). A module (=m) could not be loaded yet at that point.
@@ -147,23 +146,38 @@ def configure():
             die(f"CONFIG_{option} must be enabled")
 
 
+def overlays(board):
+    """Return the names of a board's overlays, such as ["msm8916-hmuf02-v5-battery"]."""
+    return sorted(path.stem for path in DTS.glob(f"{board}-*.dtso"))
+
+
+def built_dtb(board):
+    """Return the name of a board's finished device tree in KBUILD, without .dtb."""
+    return f"{board}-merged" if overlays(board) else board
+
+
 def dtb():
-    """Build the device trees in BOARDS."""
+    """Build the device trees of our boards, with their overlays merged in."""
+    if not BOARDS:
+        die("no device trees in kernel/dts")
     makefile = SRC / QCOM / "Makefile"
-    for board, base in BOARDS.items():
-        source = f"{board}.dtso" if base else f"{board}.dts"
-        copy_file(TOP / "kernel/dts" / source, SRC / QCOM / source)
-        if not base:
+    for board in BOARDS:
+        copy_file(DTS / f"{board}.dts", SRC / QCOM / f"{board}.dts")
+        if not overlays(board):
             continue
-        # Tell the kernel's build how to make <board>.dtb: take the base, then apply our overlay
-        rule = (f"\ndtb-$(CONFIG_ARCH_QCOM) += {board}.dtb\n"
-                f"{board}-dtbs := {base}.dtb {board}.dtbo\n")
+        for overlay in overlays(board):
+            copy_file(DTS / f"{overlay}.dtso", SRC / QCOM / f"{overlay}.dtso")
+        # Tell the kernel's build how to make <board>-merged.dtb: the board, then each overlay
+        parts = [f"{board}.dtb"] + [f"{overlay}.dtbo" for overlay in overlays(board)]
+        rule = (f"\ndtb-$(CONFIG_ARCH_QCOM) += {built_dtb(board)}.dtb\n"
+                f"{built_dtb(board)}-dtbs := {' '.join(parts)}\n")
         if rule not in makefile.read_text():  # it is there already when this step runs again
             with open(makefile, "a") as file:
                 file.write(rule)
-    make(*[f"qcom/{board}.dtb" for board in BOARDS])
+    make(*[f"qcom/{built_dtb(board)}.dtb" for board in BOARDS])
     for board in BOARDS:
-        print(f"DTB {board}: {sha256(KBUILD / QCOM / f'{board}.dtb')}")
+        print(f"DTB {board}: {sha256(KBUILD / QCOM / f'{built_dtb(board)}.dtb')}")
+        print(f"    overlays: {', '.join(overlays(board)) or 'none'}")
 
 
 def compile_kernel():
@@ -189,7 +203,7 @@ def package():
     if vmlinuz.stat().st_size >= MAX_KERNEL_SIZE:
         die("kernel too large for the 64 MB boot partition")
     for board in BOARDS:
-        copy_file(KBUILD / QCOM / f"{board}.dtb", root / f"boot/dtbs/qcom/{board}-{kver}.dtb")
+        copy_file(KBUILD / QCOM / f"{built_dtb(board)}.dtb", root / f"boot/dtbs/qcom/{board}-{kver}.dtb")
 
     # usr/lib/modules/: depmod writes the index that says which module needs which. Wi-Fi does not
     # work without it, so check one dependency that must be there.

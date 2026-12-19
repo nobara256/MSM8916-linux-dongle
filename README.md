@@ -10,7 +10,8 @@ The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux
 ```
 .github/workflows/MSM8916-linux.yml          manual kernel build
 kernel/config/linux-<X.Y>.config             kernel config for all X.Y.Z versions
-kernel/dts/<board>.dtso                      what differs from a board the kernel already has
+kernel/dts/<board>.dts                       device trees of our boards, all are built
+kernel/dts/<board>-<change>.dtso             overlays: small changes to a board, merged in by the build
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
 scripts/kernel.py                            kernel build steps: fetch, patch, configure, dtb, compile, package
 .github/workflows/MSM8916-rootfs.yml         manual rootfs build
@@ -27,7 +28,8 @@ it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, 
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
-- `msm8916-hmuf02-v5.dtso`: HMUF02 stick, based on `msm8916-yiming-uz801v3`, with the modem and video decoder disabled
+- `msm8916-hmuf02-v5.dts`: HMUF02 stick, with the modem and video decoder disabled
+- `msm8916-hmuf02-v5-battery.dtso`: adds the voltage channel of the battery pads
 
 ## Adding a kernel version
 
@@ -44,9 +46,10 @@ Add the patch's line from `https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256su
 
 ## Adding a device
 
-If the kernel has a similar board, write an overlay, `kernel/dts/<board>.dtso`, with only the differences. Otherwise
-write a complete device tree, `kernel/dts/<board>.dts`. Then add the board to `BOARDS` in `scripts/kernel.py`.
-The build merges an overlay with its base, so the bootloader always gets one ordinary `.dtb` file.
+Put its device tree in `kernel/dts/<board>.dts`.
+
+To change a board later, leave its `.dts` alone and add an overlay, `kernel/dts/<board>-<change>.dtso`, with only the
+change. The build merges it, so the bootloader always gets one ordinary `.dtb` file. Delete the overlay to undo it.
 
 ## Build
 
@@ -56,7 +59,7 @@ The artifact holds `linux-<version>-<run>.tar.gz`, the final config, its differe
 ## Contents of the tarball
 
 - `boot/vmlinuz-<version>`
-- `boot/dtbs/qcom/<board>-<version>.dtb`, one for each board in `BOARDS`
+- `boot/dtbs/qcom/<board>-<version>.dtb`, one for each board, with its overlays merged in
 - `usr/lib/modules/<version>/`, including the `depmod` index
 
 ## Install
