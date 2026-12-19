@@ -140,8 +140,8 @@ def build():
 
 
 def read_package_list():
-    """Return the names in packages.txt, without comments and empty lines."""
-    lines = (TOP / "rootfs/debian/packages.txt").read_text().splitlines()
+    """Return the names in debian/packages-list, without comments and empty lines."""
+    lines = (TOP / "debian/packages-list").read_text().splitlines()
     names = [line.split("#")[0].strip() for line in lines]
     return [name for name in names if name]
 
@@ -167,11 +167,11 @@ def install_debian():
 
 
 def copy_device_files():
-    """Copy rootfs/common/ into the image: owned by root, not writable for group and others."""
+    """Copy debian/rootfs/ into the image: owned by root, not writable for group and others."""
     # tar, not a plain copy: it keeps links to directories (/lib -> usr/lib) and leaves the modes
     # of directories that already exist alone
     archive = OUT / "common.tar"
-    run("tar", "-C", TOP / "rootfs/common", "--owner=0", "--group=0", "--mode=go-w", "-cf", archive, ".")
+    run("tar", "-C", TOP / "debian/rootfs", "--owner=0", "--group=0", "--mode=go-w", "-cf", archive, ".")
     run("tar", "-C", ROOT, "--keep-directory-symlink", "--no-overwrite-dir", "-xf", archive)
     archive.unlink()
     delete(ROOT / "usr/lib/firmware/msm-firmware-loader/.keep")  # only there because git skips empty directories

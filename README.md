@@ -15,8 +15,8 @@ kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
 scripts/kernel.py                            kernel build steps: fetch, patch, configure, dtb, compile, package
 .github/workflows/MSM8916-rootfs.yml         manual rootfs build
-rootfs/common/                               device files for the stick (firmware loader, USB gadget, ...)
-rootfs/debian/packages.txt                   packages to install
+debian/rootfs/                               device files for the stick (firmware loader, USB gadget, ...)
+debian/packages-list                         packages to install
 scripts/rootfs.py                            rootfs build steps: build, verify, package
 scripts/collect_stick_files.py               on your computer: copy the stick's own files (Wi-Fi, SSH key, ...)
 scripts/make_image.py                        on your computer: build the images to flash
@@ -24,7 +24,7 @@ scripts/common.py                            helpers the scripts share
 ```
 
 The build scripts are Python 3.11 or newer and need no extra Python packages. Each starts with a description of what
-it does. The scripts in `rootfs/common/` run on the stick, which has no Python, so they are shell.
+it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, so they are shell.
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
@@ -82,7 +82,7 @@ It runs `mmdebstrap` in a Debian container on a native arm64 runner, so no QEMU 
 `rootfs-debian-<release>-msm8916-<run>.tar.gz` (owners, modes and file capabilities kept: unpack with
 `tar --numeric-owner --xattrs --xattrs-include='*' --acls`), the package list, enabled units, sizes and checksums.
 
-Debian minbase plus `rootfs/debian/packages.txt`, without recommends, man pages, docs or translations (also for
+Debian minbase plus `debian/packages-list`, without recommends, man pages, docs or translations (also for
 packages installed later): systemd, NetworkManager with Wi-Fi, OpenSSH, timesyncd, BlueZ, PipeWire with WirePlumber
 and the PulseAudio service (real-time priority through rtkit), btop, htop, tmux and a few tools.
 
@@ -102,7 +102,7 @@ The image has no kernel modules, Wi-Fi password, SSH key, firmware blobs or SSH 
 added when installing: modules from the kernel tarball, the rest from the stick's current system. Host keys are made
 on first boot.
 
-`rootfs/common/` holds the stick's device files:
+`debian/rootfs/` holds the stick's device files:
 
 - `msm-firmware-loader`: links the Wi-Fi and Bluetooth blobs from the stick's own partitions, once per boot
 - `usb-gadget`: configfs gadget with NCM network on `usb0` and ACM serial on `ttyGS0`

@@ -38,7 +38,7 @@ build() {
 	[ ! -e "$R" ] || die "$R exists"
 	mkdir -p "$OUT"
 	local pkgs
-	pkgs=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$TOP/rootfs/debian/packages.txt" | paste -sd, -)
+	pkgs=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$TOP/debian/packages-list" | paste -sd, -)
 	# no recommends, no man pages, docs or translations, also for packages installed later
 	mmdebstrap --mode=root --variant=minbase --format=directory \
 		--aptopt='APT::Install-Recommends "false"' --aptopt='APT::Install-Suggests "false"' \
@@ -54,7 +54,7 @@ build() {
 
 	# device files shared by every distro, then fix owners and modes; through tar, so directory
 	# links in the image are kept and existing directories keep their package modes; no group/world write
-	tar -C "$TOP/rootfs/common" --owner=0 --group=0 --mode='go-w' -cf - . |
+	tar -C "$TOP/debian/rootfs" --owner=0 --group=0 --mode='go-w' -cf - . |
 		tar -C "$R" --keep-directory-symlink --no-overwrite-dir -xf -
 	rm -f "$R/usr/lib/firmware/msm-firmware-loader/.keep"
 	chmod 600 "$R/etc/NetworkManager/system-connections/"*.nmconnection
