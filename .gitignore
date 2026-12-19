@@ -1,8 +1,7 @@
 /linux/
 /out/
-__pycache__/
-# from collect_stick_files.py and make_image.py: these hold the Wi-Fi password and SSH keys
-*.tar
-*.tar.partial
+
+# Secrets: the Wi-Fi password, the dongle's SSH host key, and images that hold both
+/dongle.conf
+ssh_host_*
 *.img
-.make-image-*/

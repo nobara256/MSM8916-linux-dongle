@@ -18,13 +18,11 @@ scripts/build-kernel.sh                      kernel build steps: fetch, patch, c
 debian/rootfs/                               device files for the stick (firmware loader, USB gadget, ...)
 debian/packages-list                         packages to install
 scripts/build-debian-rootfs.sh               rootfs build steps: build, verify, package
-scripts/collect_stick_files.py               on your computer: copy the stick's own files (Wi-Fi, SSH key, ...)
-scripts/make_image.py                        on your computer: build the images to flash
-scripts/common.py                            helpers the scripts share
+dongle.conf.example                          your settings: Wi-Fi, IP address, host name, ...
+scripts/make-edl-images.sh                   on your computer: build the images to flash
 ```
 
-The kernel and rootfs builds are shell scripts; the two for your computer are Python 3.11 or newer without extra
-packages. Each starts with a description of what it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, so they are shell.
+All scripts are shell, and each starts with a description of what it does.
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
@@ -70,16 +68,24 @@ Use a different `localversion` for each build you want installed at the same tim
 
 ## Images to flash
 
-On a Linux computer with e2fsprogs, the GitHub command line tool (`gh`) and SSH access to the stick:
+On a Linux computer with `e2fsprogs` and, to download the builds, the GitHub program `gh`:
 
 ```
-scripts/collect_stick_files.py stick.tar
-scripts/make_image.py -s stick.tar -o dongle
+cp dongle.conf.example dongle.conf
+nano dongle.conf
+scripts/make-edl-images.sh
 ```
 
-This takes the latest successful kernel and rootfs builds (or `-k` and `-r`), adds the stick's own files, and writes
-`dongle-rootfs.img`, `dongle-boot.img`, their checksums, and `dongle.txt` with the flash commands.
-The tar and the images hold your Wi-Fi password and SSH keys: do not publish them.
+`dongle.conf` holds your settings: Wi-Fi name and password, an optional fixed IP address, host name, time zone, extra
+kernel options and so on. The script asks which of your public SSH keys may log in, and asks before it downloads the
+latest kernel and rootfs builds. The images go to `out/images/<date>-<time>/`, and the script prints the commands to
+flash them. It needs nothing from the dongle: the Wi-Fi firmware stays in the `modem` and `persist` partitions.
+
+- Flashing replaces everything in the `boot` and `rootfs` partitions. There is no fallback kernel, so keep the last
+  `boot.img` that worked.
+- Every build makes a new SSH identity for the dongle, unless you keep one and set `SSH_HOST_KEY`.
+- `dongle.conf` and the images hold your Wi-Fi password, and the images the dongle's private host key. Git ignores
+  them; do not publish them.
 
 ## Root filesystem
 
@@ -104,9 +110,8 @@ and the PulseAudio service (real-time priority through rtkit), btop, htop, tmux 
 - `systemd-growfs-root` grows `/` to fill its partition at every boot, so an image can be flashed at its used size.
 - apt's daily timers are off: run `sudo apt update` before installing packages.
 
-The image has no kernel modules, Wi-Fi password, SSH key, firmware blobs or SSH host keys. Those are per stick and are
-added when installing: modules from the kernel tarball, the rest from the stick's current system. Host keys are made
-on first boot.
+The tarball has no kernel modules, Wi-Fi password, SSH keys or firmware. `scripts/make-edl-images.sh` adds the first
+three; the firmware is on the dongle's own partitions.
 
 `debian/rootfs/` holds the stick's device files:
 
