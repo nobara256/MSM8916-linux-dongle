@@ -13,7 +13,7 @@ kernel/config/linux-<X.Y>.config             kernel config for all X.Y.Z version
 kernel/dts/<board>.dts                       device trees of our boards, all are built
 kernel/dts/overlays/<board>/<target>.dtso    overlays: small changes to a board, merged in by the build
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
-scripts/kernel.py                            kernel build steps: fetch, patch, configure, dtb, compile, package
+scripts/build-kernel.sh                      kernel build steps: fetch, patch, configure, dtb, compile, package
 .github/workflows/MSM8916-rootfs.yml         manual rootfs build
 debian/rootfs/                               device files for the stick (firmware loader, USB gadget, ...)
 debian/packages-list                         packages to install
@@ -23,8 +23,8 @@ scripts/make_image.py                        on your computer: build the images 
 scripts/common.py                            helpers the scripts share
 ```
 
-The build scripts are Python 3.11 or newer and need no extra Python packages. Each starts with a description of what
-it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, so they are shell.
+The kernel build is a shell script, the other build scripts are Python 3.11 or newer without extra packages. Each
+starts with a description of what it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, so they are shell.
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
