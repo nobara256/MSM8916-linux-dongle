@@ -138,6 +138,9 @@ verify() {
 	in_root id "$USERNAME" | grep -q 'uid=1000' && [ -f "$R/var/lib/systemd/linger/$USERNAME" ] || { echo "user"; bad=1; }
 	[ "$(cat "$R/etc/hostname")" = "$HOST" ] || { echo "hostname"; bad=1; }
 	[ -z "$(ls "$R"/etc/ssh/ssh_host_* 2>/dev/null)" ] || { echo "host keys in image"; bad=1; }
+	# no password in the image: set at the first login (etc/profile.d/dongle-set-password.sh)
+	[ "$(in_root getent shadow "$USERNAME" | cut -d: -f2)" = "*" ] && [ -f "$R/etc/profile.d/dongle-set-password.sh" ] ||
+		{ echo "user password not locked, or no first-login prompt"; bad=1; }
 	[ "$(cat "$R/etc/machine-id")" = uninitialized ] || { echo "machine-id is not 'uninitialized'"; bad=1; }
 	[ ! -s "$R/etc/resolv.conf" ] || { echo "build host resolv.conf in image"; bad=1; }
 	f=$(grep -rlE 'BEGIN ([A-Z]+ )?PRIVATE KEY' "$R/etc" "$R/root" "$R/home" 2>/dev/null | head) || true	# none found: grep fails

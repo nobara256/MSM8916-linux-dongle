@@ -67,7 +67,10 @@ Debian minbase plus `rootfs/debian/packages.txt`, without recommends, man pages,
 packages installed later): systemd, NetworkManager with Wi-Fi, OpenSSH, timesyncd, BlueZ, PipeWire with WirePlumber
 and the PulseAudio service (real-time priority through rtkit), btop, htop, tmux and a few tools.
 
-- Host `dongle`, user `debian` (uid 1000): SSH key only, passwordless sudo, lingering on so its audio stack runs at boot.
+- Host `dongle`, user `debian` (uid 1000): passwordless sudo, lingering on so its audio stack runs at boot. The image
+  has no password (locked): log in with an SSH key the first time, and the first interactive login asks you to set
+  one (Ctrl-C skips until the next login; `ssh host 'cmd'`, scp and rsync are not stopped by it). Without a key in
+  `~debian/.ssh/authorized_keys`, set it from the USB serial console instead: `passwd debian`.
 - Root has no password, but autologs in on the UART console and on the USB serial port (`ttyGS0` on the stick,
   `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. These logins start no
   `systemd --user` for root (`touch /etc/systemd/root-user-manager` to allow it). Anyone with physical
