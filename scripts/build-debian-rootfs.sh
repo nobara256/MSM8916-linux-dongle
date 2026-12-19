@@ -231,6 +231,7 @@ build() {
 
 	mount_kernel_filesystems
 	copy_device_files
+	choose_wifi_country_list
 	write_system_config
 	create_user
 	choose_units
@@ -310,6 +311,13 @@ copy_device_files() {
 
 	# NetworkManager ignores connections that other users can read.
 	chmod 600 "$connections_dir"/*.nmconnection
+}
+
+# Choose the list of Wi-Fi channels per country that our kernel accepts. Debian has
+# two copies with the same contents but different signatures, and uses its own. A
+# kernel from kernel.org only trusts the other one.
+choose_wifi_country_list() {
+	in_rootfs update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream
 }
 
 # Write the small files in /etc that every system needs.
@@ -589,6 +597,12 @@ check_system_config() {
 
 	if [ ! -s "$rootfs_dir/usr/lib/udev/hwdb.bin" ]; then
 		problem "the hardware database is missing"
+	fi
+
+	# The list and its signature are two files, and both must be the upstream ones.
+	if [[ $(in_rootfs readlink -f /usr/lib/firmware/regulatory.db) != *-upstream ]] ||
+		[[ $(in_rootfs readlink -f /usr/lib/firmware/regulatory.db.p7s) != *-upstream ]]; then
+		problem "our kernel would not accept the list of Wi-Fi countries"
 	fi
 }
 
