@@ -65,11 +65,12 @@ It runs `mmdebstrap` in a Debian container on a native arm64 runner, so no QEMU 
 
 Debian minbase plus `rootfs/debian/packages.txt`, without recommends, man pages, docs or translations (also for
 packages installed later): systemd, NetworkManager with Wi-Fi, OpenSSH, timesyncd, BlueZ, PipeWire with WirePlumber
-and the PulseAudio service, btop, htop, tmux and a few tools.
+and the PulseAudio service (real-time priority through rtkit), btop, htop, tmux and a few tools.
 
 - Host `dongle`, user `debian` (uid 1000): SSH key only, passwordless sudo, lingering on so its audio stack runs at boot.
 - Root has no password, but autologs in on the UART console and on the USB serial port (`ttyGS0` on the stick,
-  `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. Anyone with physical
+  `/dev/ttyACM0` on the computer: `picocom /dev/ttyACM0`), which works without Wi-Fi or SSH. These logins start no
+  `systemd --user` for root (`touch /etc/systemd/root-user-manager` to allow it). Anyone with physical
   access gets a root shell.
 - `/boot` is mounted by `PARTLABEL=boot` with `nofail`. Time zone UTC, locale `C.UTF-8`.
 - `systemd-growfs-root` grows `/` to fill its partition at every boot, so an image can be flashed at its used size.
