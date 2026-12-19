@@ -9,9 +9,8 @@ The source is [msm8916-mainline/linux](https://github.com/msm8916-mainline/linux
 
 ```
 .github/workflows/MSM8916-linux.yml          manual kernel build
-kernel/config/linux-<X.Y>.config             kernel config, picked by the source's version
-kernel/dts/<board>.dts                       device trees added to the kernel, all are built
-kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
+kernel/config/linux-<X.Y>.config             kernel config for all X.Y.Z versions
+kernel/dts/<board>.dtso                      what differs from a board the kernel already has
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
 scripts/kernel.py                            kernel build steps: fetch, patch, configure, dtb, compile, package
 .github/workflows/MSM8916-rootfs.yml         manual rootfs build
@@ -28,9 +27,11 @@ it does. The scripts in `debian/rootfs/` run on the stick, which has no Python, 
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
-- `msm8916-hmuf02-v5.dts`: HMUF02 stick, with the modem and video decoder disabled
+- `msm8916-hmuf02-v5.dtso`: HMUF02 stick, based on `msm8916-yiming-uz801v3`, with the modem and video decoder disabled
 
 ## Adding a kernel version
+
+Only a new major.minor version, such as 7.4, needs a config. Patch releases (7.3.9, 7.3.10) share `linux-7.3.config`.
 
 1. Copy the closest config to `kernel/config/linux-<X.Y>.config`.
 2. In a checkout of that kernel, run `olddefconfig` on it (`ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-`) and review the changes.
@@ -43,7 +44,9 @@ Add the patch's line from `https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256su
 
 ## Adding a device
 
-Put its source in `kernel/dts/<board>.dts`. Boards already in the kernel tree only need a file here if they are customized.
+If the kernel has a similar board, write an overlay, `kernel/dts/<board>.dtso`, with only the differences. Otherwise
+write a complete device tree, `kernel/dts/<board>.dts`. Then add the board to `BOARDS` in `scripts/kernel.py`.
+The build merges an overlay with its base, so the bootloader always gets one ordinary `.dtb` file.
 
 ## Build
 
@@ -53,7 +56,7 @@ The artifact holds `linux-<version>-<run>.tar.gz`, the final config, its differe
 ## Contents of the tarball
 
 - `boot/vmlinuz-<version>`
-- `boot/dtbs/qcom/<board>-<version>.dtb`, one for each board in `kernel/dts`
+- `boot/dtbs/qcom/<board>-<version>.dtb`, one for each board in `BOARDS`
 - `usr/lib/modules/<version>/`, including the `depmod` index
 
 ## Install

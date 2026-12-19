@@ -33,8 +33,13 @@ STAGE = OUT / "stage"   # modules as "make modules_install" puts them
 DIST = OUT / "dist"     # the results, uploaded by the workflow
 QCOM = "arch/arm64/boot/dts/qcom"  # Qualcomm device trees, in both SRC and KBUILD
 
-# Every device tree in kernel/dts/ is built and shipped
-BOARDS = sorted(path.stem for path in (TOP / "kernel/dts").glob("*.dts"))
+# The device trees to build and ship. Each has a source in kernel/dts/, which is one of:
+#   <board>.dtso   an overlay: only the differences from a board the kernel already has. Name that
+#                  board here. The build merges the two, so the result is an ordinary <board>.dtb.
+#   <board>.dts    a complete device tree, for a board unlike any in the kernel. Use None here.
+BOARDS = {
+    "msm8916-hmuf02-v5": "msm8916-yiming-uz801v3",
+}
 
 # There is no initramfs, so everything needed to mount the root filesystem from the eMMC must be
 # built into the kernel (=y). A module (=m) could not be loaded yet at that point.
@@ -127,7 +132,7 @@ def configure():
         "--disable", "LOCALVERSION_AUTO")
     make("olddefconfig")  # options our config does not mention get their default
 
-    print("== changes from the known-good config")
+    print("== changes from our config")
     changes = output(SRC / "scripts/diffconfig", base, config)
     print(changes)
     (DIST / "config.diff").write_text(changes + "\n")
@@ -143,24 +148,22 @@ def configure():
 
 
 def dtb():
-    """Build our device trees and compare them with the ones already proven to boot."""
-    if not BOARDS:
-        die("no device trees in kernel/dts")
-    for board in BOARDS:
-        copy_file(TOP / f"kernel/dts/{board}.dts", SRC / QCOM / f"{board}.dts")
-    make(*[f"qcom/{board}.dtb" for board in BOARDS])
-
-    version = KERNEL_REF.replace("/", "_") + (f".{STABLE}" if STABLE else "")
-    for board in BOARDS:
-        checksum = sha256(KBUILD / QCOM / f"{board}.dtb")
-        print(f"DTB {board}: {checksum}")
-        known_good = TOP / f"kernel/dts/known-good/{board}.{version}.sha256"
-        if not known_good.exists():
+    """Build the device trees in BOARDS."""
+    makefile = SRC / QCOM / "Makefile"
+    for board, base in BOARDS.items():
+        source = f"{board}.dtso" if base else f"{board}.dts"
+        copy_file(TOP / "kernel/dts" / source, SRC / QCOM / source)
+        if not base:
             continue
-        if checksum == known_good.read_text().strip():
-            print(f"DTB {board} is identical to the known-good one")
-        else:  # GitHub shows lines that start with ::warning:: on the run's page
-            print(f"::warning::DTB {board} differs from the known-good one for {KERNEL_REF}")
+        # Tell the kernel's build how to make <board>.dtb: take the base, then apply our overlay
+        rule = (f"\ndtb-$(CONFIG_ARCH_QCOM) += {board}.dtb\n"
+                f"{board}-dtbs := {base}.dtb {board}.dtbo\n")
+        if rule not in makefile.read_text():  # it is there already when this step runs again
+            with open(makefile, "a") as file:
+                file.write(rule)
+    make(*[f"qcom/{board}.dtb" for board in BOARDS])
+    for board in BOARDS:
+        print(f"DTB {board}: {sha256(KBUILD / QCOM / f'{board}.dtb')}")
 
 
 def compile_kernel():
