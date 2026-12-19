@@ -34,9 +34,9 @@ DIST = OUT / "dist"     # the results, uploaded by the workflow
 QCOM = "arch/arm64/boot/dts/qcom"  # Qualcomm device trees, in both SRC and KBUILD
 
 # Device trees, all in kernel/dts/:
-#   <board>.dts             describes a board. Every one is built and shipped
-#   <board>-<change>.dtso   an overlay: a small change to that board. The build merges all of a
-#                           board's overlays into its device tree, in alphabetical order
+#   <board>.dts                       describes a board. Every one is built and shipped
+#   overlays/<board>/<target>.dtso    an overlay: a small change to that board. The build merges all
+#                                     of a board's overlays into its device tree, in alphabetical order
 DTS = TOP / "kernel/dts"
 BOARDS = sorted(path.stem for path in DTS.glob("*.dts"))
 
@@ -147,8 +147,8 @@ def configure():
 
 
 def overlays(board):
-    """Return the names of a board's overlays, such as ["msm8916-hmuf02-v5-battery"]."""
-    return sorted(path.stem for path in DTS.glob(f"{board}-*.dtso"))
+    """Return the names of a board's overlays, such as ["battery"]."""
+    return sorted(path.stem for path in (DTS / "overlays" / board).glob("*.dtso"))
 
 
 def built_dtb(board):
@@ -165,10 +165,11 @@ def dtb():
         copy_file(DTS / f"{board}.dts", SRC / QCOM / f"{board}.dts")
         if not overlays(board):
             continue
+        # The kernel keeps all boards in one directory, so there the overlay's name needs the board's
         for overlay in overlays(board):
-            copy_file(DTS / f"{overlay}.dtso", SRC / QCOM / f"{overlay}.dtso")
+            copy_file(DTS / "overlays" / board / f"{overlay}.dtso", SRC / QCOM / f"{board}-{overlay}.dtso")
         # Tell the kernel's build how to make <board>-merged.dtb: the board, then each overlay
-        parts = [f"{board}.dtb"] + [f"{overlay}.dtbo" for overlay in overlays(board)]
+        parts = [f"{board}.dtb"] + [f"{board}-{overlay}.dtbo" for overlay in overlays(board)]
         rule = (f"\ndtb-$(CONFIG_ARCH_QCOM) += {built_dtb(board)}.dtb\n"
                 f"{built_dtb(board)}-dtbs := {' '.join(parts)}\n")
         if rule not in makefile.read_text():  # it is there already when this step runs again
