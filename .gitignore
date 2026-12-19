@@ -1,2 +1,8 @@
 /linux/
 /out/
+__pycache__/
+# from collect_stick_files.py and make_image.py: these hold the Wi-Fi password and SSH keys
+*.tar
+*.tar.partial
+*.img
+.make-image-*/

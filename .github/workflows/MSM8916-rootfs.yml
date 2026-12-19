@@ -35,13 +35,13 @@ jobs:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends mmdebstrap pigz tar ca-certificates
+          apt-get install -y --no-install-recommends mmdebstrap pigz tar ca-certificates python3
       - name: Build rootfs
-        run: scripts/rootfs-${{ inputs.distro }}.sh build
+        run: scripts/rootfs.py build
       - name: Verify rootfs
-        run: scripts/rootfs-${{ inputs.distro }}.sh verify
+        run: scripts/rootfs.py verify
       - name: Package
-        run: scripts/rootfs-${{ inputs.distro }}.sh package
+        run: scripts/rootfs.py package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MSM8916-rootfs-${{ inputs.distro }}-${{ github.run_number }}

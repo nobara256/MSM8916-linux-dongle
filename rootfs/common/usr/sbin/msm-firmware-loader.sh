@@ -15,6 +15,26 @@
 # (Usually the case, Samsung devices ship all blobs, other devices may miss
 # venus but that still allows for WiFi and modem to work)
 #
+# From postmarketOS; the steps after "Set the new custom firmware path" were
+# added for this stick by the OpenStick image.
+#
+# msm-firmware-loader.service runs it once per boot, as root. Step by step:
+#   1. Mount a tmpfs (a filesystem in RAM) on $BASEDIR, with two directories:
+#        mnt/<partition>/   the firmware partitions, mounted read-only
+#        target/            links to all firmware files, in one place
+#   2. Mount the partitions from FW_PARTITIONS.
+#   3. Fill target/ with links, and add the names and subdirectories that
+#      different kernel versions expect.
+#   4. Tell the kernel to look for firmware in target/.
+#   5. Copy the Wi-Fi calibration file to /lib/firmware as well, start the
+#      processors that are still off, and reload the Wi-Fi driver.
+#
+# Shell notation used below:
+#   ${name##*/}   the value without everything up to the last "/"
+#   ${name%.*}    the value without the last "." and what follows
+#   cmd || :      carry on if cmd fails (":" does nothing, successfully)
+#   continue 2    go on with the next round of the outer of two loops
+#
 
 # Get the slot suffix for A/B devices.
 # If qbootctl is available query the active slot using that, otherwise rely on
@@ -62,6 +82,8 @@ do
 	DEVNAME="$(grep DEVNAME "$part"/uevent | sed 's/DEVNAME=//g')"
 	PARTNAME="$(grep PARTNAME "$part"/uevent | sed 's/PARTNAME=//g')"
 
+	# True if PARTNAME occurs in FW_PARTITIONS: then "##" removes the whole
+	# list and nothing is left
 	if [ -z "${FW_PARTITIONS##*"$PARTNAME"*}" ] && [ -n "$PARTNAME" ]
 	then
 		mkdir "$BASEDIR/mnt/$PARTNAME"
@@ -92,6 +114,8 @@ fi
 # target to allow preinstalled blobs to override ones in the partitions.
 for blob in "$BASEDIR"/mnt/*/image/*
 do
+	# Firmware comes in pieces: wcnss.mdt, wcnss.b00, wcnss.b01, ...
+	# BLOBBASE is the common part, "wcnss"
 	BLOBBASE="${blob##*/}"
 	BLOBBASE="${BLOBBASE%.*}"
 
@@ -107,7 +131,8 @@ do
 	done
 done
 
-# Check WCNSS_qcom_wlan_nv.bin in persist partition
+# WCNSS_qcom_wlan_nv.bin is the Wi-Fi calibration data of this very device.
+# It is on the persist partition, outside the image/ directory searched above.
 if [ -f "$BASEDIR"/mnt/persist/WCNSS_qcom_wlan_nv.bin ]
 then
 	ln -s "$BASEDIR"/mnt/persist/WCNSS_qcom_wlan_nv.bin "$BASEDIR"/target/WCNSS_qcom_wlan_nv.bin
@@ -179,16 +204,22 @@ find "$BASEDIR"/target/ \
 	-exec sh -c 'ln -s $0 ${0%.mdt}.mbn' {} \;
 
 # Set the new custom firmware path:
+# (the kernel searches this directory before /lib/firmware)
 printf "%s" "$BASEDIR/target" > /sys/module/firmware_class/parameters/path
 
-# Ensure prima directory exists in /lib/firmware
+# Additions for this stick:
+
+# Also copy the Wi-Fi calibration data to /lib/firmware, the kernel's normal
+# place, for drivers that do not find it through the custom path. Errors are
+# ignored, because / may still be read-only this early in the boot.
 mkdir -p /lib/firmware/wlan/prima 2>/dev/null || :
 if [ -f "$BASEDIR/target/WCNSS_qcom_wlan_nv.bin" ]; then
 	cp -f "$BASEDIR/target/WCNSS_qcom_wlan_nv.bin" /lib/firmware/wlan/prima/ 2>/dev/null || :
 	cp -f "$BASEDIR/target/WCNSS_qcom_wlan_nv.bin" /lib/firmware/ 2>/dev/null || :
 fi
 
-# Bring online any offline remoteprocs
+# Start the remote processors that are off. The Wi-Fi and Bluetooth chip is
+# one: it has its own processor, which needs the firmware linked above.
 for rproc in /sys/class/remoteproc/remoteproc*
 do
 	if [ -f "$rproc/state" ]; then
@@ -199,9 +230,9 @@ do
 	fi
 done
 
-# Reload Wi-Fi module if needed
+# Reload the Wi-Fi drivers, in case they were loaded before the firmware was
+# there. qcom_wcnss_pil starts the chip, wcn36xx is the network driver on top.
 modprobe -r wcn36xx 2>/dev/null || :
 modprobe -r qcom_wcnss_pil 2>/dev/null || :
 modprobe qcom_wcnss_pil 2>/dev/null || :
 modprobe wcn36xx 2>/dev/null || :
-

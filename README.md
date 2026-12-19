@@ -13,12 +13,18 @@ kernel/config/linux-<X.Y>.config             kernel config, picked by the source
 kernel/dts/<board>.dts                       device trees added to the kernel, all are built
 kernel/dts/known-good/<board>.<ref>.sha256   checksums of DTBs proven to boot
 kernel/stable/SHA256SUMS                     checksums of kernel.org stable patches
-scripts/build.sh                             build steps: fetch, patch, configure, dtb, compile, package
+scripts/kernel.py                            kernel build steps: fetch, patch, configure, dtb, compile, package
 .github/workflows/MSM8916-rootfs.yml         manual rootfs build
-rootfs/common/                               device files every distro gets (firmware loader, USB gadget, ...)
-rootfs/<distro>/packages.txt                 packages for that distro
-scripts/rootfs-<distro>.sh                   rootfs build steps: build, verify, package
+rootfs/common/                               device files for the stick (firmware loader, USB gadget, ...)
+rootfs/debian/packages.txt                   packages to install
+scripts/rootfs.py                            rootfs build steps: build, verify, package
+scripts/collect_stick_files.py               on your computer: copy the stick's own files (Wi-Fi, SSH key, ...)
+scripts/make_image.py                        on your computer: build the images to flash
+scripts/common.py                            helpers the scripts share
 ```
+
+The build scripts are Python 3.11 or newer and need no extra Python packages. Each starts with a description of what
+it does. The scripts in `rootfs/common/` run on the stick, which has no Python, so they are shell.
 
 - `linux-6.12.config`: taken from the working postmarketOS 6.12.1 kernel
 - `linux-7.3.config`: the same config adapted to `wip/msm8916/7.3`, without drivers for unrelated new SoCs
@@ -55,6 +61,19 @@ The artifact holds `linux-<version>-<run>.tar.gz`, the final config, its differe
 Manual: copy the three items to the same paths on the stick, run `sudo depmod <version>`,
 then point the `linux` and `fdt` lines of `/boot/extlinux/extlinux.conf` at the new files. Keep the old kernel as a fallback.
 Use a different `localversion` for each build you want installed at the same time.
+
+## Images to flash
+
+On a Linux computer with e2fsprogs, the GitHub command line tool (`gh`) and SSH access to the stick:
+
+```
+scripts/collect_stick_files.py stick.tar
+scripts/make_image.py -s stick.tar -o dongle
+```
+
+This takes the latest successful kernel and rootfs builds (or `-k` and `-r`), adds the stick's own files, and writes
+`dongle-rootfs.img`, `dongle-boot.img`, their checksums, and `dongle.txt` with the flash commands.
+The tar and the images hold your Wi-Fi password and SSH keys: do not publish them.
 
 ## Root filesystem
 
